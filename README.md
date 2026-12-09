@@ -12,3 +12,4 @@ lgs publish
 ```
 
 `lgs publish` wrote `.github/workflows/langgraph-swagger.yml`, opened a PR and turned on GitHub Pages. No LLM key is used; the build only imports the graph.
+
