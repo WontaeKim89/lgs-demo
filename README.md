@@ -1,6 +1,6 @@
 # lgs-demo
 
-An example LangGraph agent (`demo_agent/`) whose [LangGraphSwagger](https://github.com/WontaeKim89/langgraph-swagger) map is rebuilt and published on every push to `main`.
+An example LangGraph agent (`demo_agent/`) whose [LangGraph Swagger](https://github.com/WontaeKim89/langgraph-swagger) map is rebuilt and published on every push to `main`.
 
 **Live map:** https://wontaekim89.github.io/lgs-demo/
 
