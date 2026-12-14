@@ -5,7 +5,7 @@ from typing import Any
 import httpx
 
 BASE_URL = "https://backend.example.com"
-QUOTE_PATH = "/api/quote"
+FARE_PATH = "/api/fares"
 
 
 def call_backend(path: str, payload: dict[str, Any]) -> dict[str, Any]:
