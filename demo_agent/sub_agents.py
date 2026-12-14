@@ -6,10 +6,11 @@ from langchain_core.messages import HumanMessage
 from langchain_core.runnables import RunnableLambda
 from langchain_core.tools import BaseTool, StructuredTool
 from langgraph.graph import END, StateGraph
+from langgraph.types import interrupt
 
 from demo_agent.llm import llm
 from demo_agent.state import SubState
-from demo_agent.tools import COVERAGE_TOOLS, QUOTE_TOOLS
+from demo_agent.tools import BAGGAGE_TOOLS, FARE_TOOLS, HOTEL_TOOLS, REFUND_TOOLS
 
 _REGISTRY: dict[str, Any] = {}
 _TOOL_REGISTRY: dict[str, BaseTool] = {}
@@ -45,6 +46,7 @@ class BaseSubAgent:
     name = "base"
     description = "base"
     tools: list[BaseTool] = []
+    confirm = False  # add a human confirmation step before answering
 
     def __init__(self) -> None:
         self._graph = None
@@ -56,8 +58,13 @@ class BaseSubAgent:
         workflow.add_node("respond", self._respond_node)
         workflow.set_entry_point("plan")
         workflow.add_edge("plan", "call_tool")
+        after = "respond"
+        if self.confirm:
+            workflow.add_node("confirm", self._confirm_node)
+            workflow.add_edge("confirm", "respond")
+            after = "confirm"
         workflow.add_conditional_edges(
-            "call_tool", self._after_tool, {"retry": "call_tool", "done": "respond"}
+            "call_tool", self._after_tool, {"retry": "call_tool", "done": after}
         )
         workflow.add_edge("respond", END)
         self._graph = workflow.compile()
@@ -74,8 +81,12 @@ class BaseSubAgent:
         return {"retries": 0}
 
     async def _call_tool_node(self, state: SubState) -> dict:
-        result = await self.tools[0].ainvoke({"product": state.query})
+        result = await self.tools[0].ainvoke({"query": state.query})
         return {"tool_result": result, "retries": state.retries + 1}
+
+    def _confirm_node(self, state: SubState) -> dict:
+        approved = interrupt({"question": "Cancel this booking and refund it?"})
+        return {"answer": "cancelled" if approved else "kept"}
 
     async def _respond_node(self, state: SubState) -> dict:
         text = await llm.ainvoke_text([HumanMessage(str(state.tool_result))])
@@ -102,28 +113,49 @@ class BaseSubAgent:
         )
 
 
-class QuoteAgent(BaseSubAgent):
-    """Premium quotes."""
+class FareAgent(BaseSubAgent):
+    """Flight fares."""
 
-    name = "quote_agent"
-    description = "Premium quotes"
-    tools = QUOTE_TOOLS
+    name = "fare_agent"
+    description = "Flight fares for a route"
+    tools = FARE_TOOLS
 
 
-class CoverageAgent(BaseSubAgent):
-    """Coverage questions; overrides one node (pattern: subclass override)."""
+class BaggageAgent(BaseSubAgent):
+    """Baggage questions; overrides one node (pattern: subclass override)."""
 
-    name = "coverage_agent"
-    description = "Coverage explanations"
-    tools = COVERAGE_TOOLS
+    name = "baggage_agent"
+    description = "Baggage allowance explanations"
+    tools = BAGGAGE_TOOLS
 
     async def _respond_node(self, state: SubState) -> dict:
         structured = llm.with_structured_output(dict)
         await structured.ainvoke([HumanMessage(state.query)])
-        return {"answer": "coverage", "retries": 0}
+        return {"answer": "baggage", "retries": 0}
 
 
-quote_agent = QuoteAgent()
-quote_agent.register()
-coverage_agent = CoverageAgent()
-coverage_agent.register()
+class HotelAgent(BaseSubAgent):
+    """Hotel search."""
+
+    name = "hotel_agent"
+    description = "Hotel search and suggestions"
+    tools = HOTEL_TOOLS
+
+
+class RefundAgent(BaseSubAgent):
+    """Refunds; asks before cancelling (pattern: interrupt inside a sub-agent)."""
+
+    name = "refund_agent"
+    description = "Refund status and cancellation"
+    tools = REFUND_TOOLS
+    confirm = True
+
+
+fare_agent = FareAgent()
+fare_agent.register()
+baggage_agent = BaggageAgent()
+baggage_agent.register()
+hotel_agent = HotelAgent()
+hotel_agent.register()
+refund_agent = RefundAgent()
+refund_agent.register()
